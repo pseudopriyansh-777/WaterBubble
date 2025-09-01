@@ -1,0 +1,16 @@
+{
+  "name": "Abyssal Neon Pop",
+  "short_name": "Neon Pop",
+  "start_url": "index.html",
+  "display": "fullscreen",
+  "background_color": "#030d1a",
+  "theme_color": "#0b1a33",
+  "orientation": "landscape",
+  "icons": [
+    {
+      "src": "icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

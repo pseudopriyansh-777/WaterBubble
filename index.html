@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Abyssal Neon Pop!</title>
+
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Neon Pop">
+    <meta name="theme-color" content="#0b1a33">
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-512x512.png">
+
+    <style>
+        /* All the CSS code from the previous file goes here */
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap');
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Poppins', sans-serif;
+            background-color: #030d1a;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        #startMenu {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(3, 13, 26, 0.9); display: flex;
+            flex-direction: column; justify-content: center; align-items: center;
+            color: white; text-align: center; z-index: 100;
+        }
+        #startMenu h1 {
+            font-size: 5rem; font-weight: 800; letter-spacing: -2px;
+            text-shadow: 0 0 15px rgba(0, 255, 255, 0.5), 0 0 25px rgba(0, 255, 255, 0.5);
+            margin-bottom: 0;
+        }
+        #startMenu p {
+            font-size: 1.2rem; font-weight: 600; color: #a7d8ff;
+            max-width: 500px;
+        }
+        .modeButton {
+            font-family: 'Poppins', sans-serif; font-weight: 600;
+            background: linear-gradient(45deg, #FF00FF, #af00af); border: none;
+            color: white; padding: 15px 32px; text-align: center;
+            text-decoration: none; display: inline-block; font-size: 1.2rem;
+            margin: 10px; cursor: pointer; border-radius: 50px;
+            border: 3px solid #ff55ff;
+            box-shadow: 0 0 10px #FF00FF, inset 0 0 5px rgba(255, 255, 255, 0.3);
+            transition: all 0.2s ease-in-out;
+        }
+        .modeButton:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 0 20px #FF00FF, inset 0 0 8px rgba(255, 255, 255, 0.4);
+        }
+        .modeButton:active { transform: translateY(1px) scale(1.0); }
+    </style>
+</head>
+<body>
+    <canvas id="menuCanvas"></canvas>
+    <div id="startMenu">
+        <h1>Abyssal Neon Pop</h1>
+        <p>Explore the seabed and pop the bubbles!</p>
+        <div>
+            <button class="modeButton" onclick="startGame('peaceful')">Peaceful Pop</button>
+            <button class="modeButton" onclick="startGame('colorHunt')">Color Hunt</button>
+            <button class="modeButton" onclick="startGame('abcHunt')">ABC Hunt</button>
+        </div>
+    </div>
+    <canvas id="gameCanvas" style="display:none;"></canvas>
+
+    <script>
+    // --- AUDIO PLACEHOLDERS ---
+    // const popSound = new Audio('neon_pop.mp3');
+    // const specialSound = new Audio('neon_chime.mp3');
+    // const music = new Audio('neon_music.mp3');
+    // music.loop = true;
+
+    // --- MENU BACKGROUND ANIMATION ---
+    const menuCanvas = document.getElementById('menuCanvas');
+    const menuCtx = menuCanvas.getContext('2d');
+    menuCanvas.width = window.innerWidth;
+    menuCanvas.height = window.innerHeight;
+    let menuBubbles = [];
+    let menuAnimationId;
+
+    function createMenuBubbles() {
+        if (menuBubbles.length > 0) return; // Only create once
+        for (let i = 0; i < 50; i++) {
+            menuBubbles.push({
+                x: Math.random() * menuCanvas.width,
+                y: Math.random() * menuCanvas.height,
+                radius: Math.random() * 15 + 5,
+                speed: Math.random() * 0.5 + 0.2,
+                color: `rgba(0, 255, 255, ${Math.random() * 0.2 + 0.9})`
+            });
+        }
+    }
+
+    function animateMenu() {
+        menuCtx.clearRect(0, 0, menuCanvas.width, menuCanvas.height);
+        menuBubbles.forEach(bubble => {
+            bubble.y -= bubble.speed;
+            if (bubble.y + bubble.radius < 0) {
+                bubble.y = menuCanvas.height + bubble.radius;
+                bubble.x = Math.random() * menuCanvas.width;
+            }
+            menuCtx.beginPath();
+            menuCtx.arc(bubble.x, bubble.y, bubble.radius, 0, Math.PI * 2);
+            menuCtx.fillStyle = bubble.color;
+            menuCtx.shadowColor = '#00FFFF';
+            menuCtx.shadowBlur = 10;
+            menuCtx.fill();
+        });
+        menuAnimationId = requestAnimationFrame(animateMenu);
+    }
+
+
+    // --- GAME SETUP ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    let gameState = { score: 0, gameMode: 'peaceful', isRunning: false, huntTarget: '' };
+    let gameObjects = [];
+    let backgroundCreatures = [];
+    let particles = [];
+    let collectedStickers = [];
+    let sceneryLayers = [];
+    let gameInterval;
+    let animationFrameId;
+
+    // Asset for the shipwreck
+    const assets = {
+        shipwreck: new Image()
+    };
+
+    const allStickers = ['Starfish ⭐', 'Seahorse 🐠', 'Crab 🦀', 'Jellyfish 🐙', 'Turtle 🐢', 'Dolphin 🐬', 'Whale 🐳'];
+    const neonColors = {
+        cyan: 'rgba(0, 255, 255, 0.7)', pink: 'rgba(255, 0, 255, 0.7)',
+        yellow: 'rgba(255, 255, 0, 0.7)', orange: 'rgba(255, 128, 0, 0.7)'
+    };
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const funnyFaces = ['😀', '😂', '😎', '🤩', '🥳', '🤓'];
+    const colorNames = Object.keys(neonColors);
+
+    // --- PARTICLE SYSTEM ---
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x; this.y = y; this.color = color; this.size = Math.random() * 3 + 1;
+            this.life = 1; this.vx = (Math.random() - 0.5) * 4; this.vy = (Math.random() - 0.5) * 4;
+            this.gravity = 0.1;
+        }
+        update() { this.x += this.vx; this.y += this.vy; this.vy += this.gravity; this.life -= 0.02; return this.life <= 0; }
+        draw() {
+            ctx.save(); ctx.globalAlpha = this.life; ctx.fillStyle = this.color;
+            ctx.shadowColor = this.color; ctx.shadowBlur = 5;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+    }
+    function createPopEffect(x, y, color, count = 20) {
+        for (let i = 0; i < count; i++) particles.push(new Particle(x, y, color));
+    }
+
+    // --- PARALLAX & BACKGROUND ELEMENTS ---
+    class SceneryElement {
+        constructor(speed) { this.speed = speed; }
+        update() { this.x -= this.speed; }
+    }
+
+    class Plant extends SceneryElement {
+        constructor(speed, color) {
+            super(speed);
+            this.x = Math.random() * canvas.width; this.y = canvas.height;
+            this.width = Math.random() * 15 + 8; this.height = Math.random() * 120 + 80;
+            this.color = color; this.waveOffset = Math.random() * Math.PI * 2;
+        }
+        update() {
+            super.update();
+            if (this.x + this.width < 0) { this.x = canvas.width + 20; }
+        }
+        draw() {
+            const currentWave = Math.sin(Date.now() * 0.001 + this.waveOffset) * 10;
+            ctx.save(); ctx.shadowColor = this.color; ctx.shadowBlur = 8;
+            ctx.beginPath(); ctx.fillStyle = this.color; ctx.moveTo(this.x, this.y);
+            ctx.bezierCurveTo(this.x + currentWave, this.y - this.height / 2, this.x - currentWave, this.y - this.height / 2, this.x, this.y - this.height);
+            ctx.lineTo(this.x + this.width, this.y - this.height);
+            ctx.bezierCurveTo(this.x + this.width - currentWave, this.y - this.height / 2, this.x + this.width + currentWave, this.y - this.height / 2, this.x + this.width, this.y);
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    class Stone extends SceneryElement {
+        constructor(speed, color) {
+            super(speed);
+            this.x = Math.random() * canvas.width;
+            this.y = canvas.height - (Math.random() * 15);
+            this.width = Math.random() * 80 + 40;
+            this.height = Math.random() * 50 + 30;
+            this.color = color;
+        }
+        update() {
+            super.update();
+            if (this.x + this.width < 0) { this.x = canvas.width + 20; }
+        }
+        draw() {
+            ctx.save();
+            const gradient = ctx.createLinearGradient(this.x, this.y - this.height, this.x, this.y);
+            gradient.addColorStop(0, '#f0f0f0'); gradient.addColorStop(0.5, '#c0c0c0'); gradient.addColorStop(1, '#808080');
+            ctx.fillStyle = gradient;
+            ctx.shadowColor = 'black'; ctx.shadowBlur = 10;
+            ctx.beginPath(); ctx.moveTo(this.x, this.y);
+            ctx.quadraticCurveTo(this.x + this.width / 2, this.y - this.height, this.x + this.width, this.y);
+            ctx.quadraticCurveTo(this.x + this.width - this.width / 4, this.y + 10, this.x, this.y);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    class AmbientBubble extends SceneryElement {
+        constructor(speed, color) {
+            super(0); // Horizontal speed is 0 for these
+            this.verticalSpeed = speed;
+            this.x = Math.random() * canvas.width;
+            this.y = Math.random() * canvas.height;
+            this.radius = Math.random() * 3 + 1;
+            this.color = color;
+        }
+        update() {
+            this.y -= this.verticalSpeed;
+            if (this.y + this.radius < 0) {
+                this.y = canvas.height + this.radius;
+                this.x = Math.random() * canvas.width;
+            }
+        }
+        draw() {
+            ctx.save();
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    function initializeScenery() {
+        sceneryLayers = [];
+        const layersConfig = [
+            { type: Stone, speed: 0.1, count: 10, color: '#a0a0b0' },
+            { type: AmbientBubble, speed: 0.2, count: 100, color: 'rgba(200, 255, 255, 0.2)' },
+            { type: Plant, speed: 0.2, count: 12, color: 'rgba(0, 256, 0, 0.7)' },
+            { type: Stone, speed: 0.3, count: 15, color: '#c0c0d0' },
+            { type: Plant, speed: 0.4, count: 10, color: 'rgba(0, 200, 0, 0.8)' }
+        ];
+        layersConfig.forEach(config => {
+            let layer = [];
+            for (let i = 0; i < config.count; i++) {
+                layer.push(new config.type(config.speed, config.color));
+            }
+            sceneryLayers.push(layer);
+        });
+    }
+
+    let torchAngle = 0;
+    function drawTorchLight() {
+        torchAngle += 0.005; 
+        const torchX = canvas.width / 2 + Math.sin(torchAngle) * (canvas.width / 2.5);
+        const torchY = -100;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const gradient = ctx.createRadialGradient(torchX, torchY, 50, torchX, torchY, 500);
+        gradient.addColorStop(0, 'rgba(200, 255, 255, 0.15)');
+        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(torchX, torchY, 500, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // --- GAME OBJECTS (condensed) ---
+    class Bubble { constructor(x, y, radius, color, speed, content = null) { this.x = x; this.y = y; this.radius = radius; this.color = color; this.speed = speed; this.content = content; this.wiggle = Math.random() * Math.PI * 2; this.glowColor = color.replace('rgba', 'rgb').replace(/, ?0.7\)/, ')'); } update() { this.y -= this.speed; this.x += Math.sin(this.wiggle + this.y / 30) * 0.5; this.draw(); return this.y + this.radius < 0; } draw() { ctx.save(); ctx.shadowColor = this.glowColor; ctx.shadowBlur = 20; ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fillStyle = this.color; ctx.fill(); const gradient = ctx.createRadialGradient(this.x - this.radius * 0.3, this.y - this.radius * 0.3, this.radius * 0.1, this.x, this.y, this.radius); gradient.addColorStop(0, 'rgba(255, 255, 255, 0.9)'); gradient.addColorStop(1, 'rgba(255, 255, 255, 0)'); ctx.fillStyle = gradient; ctx.fill(); ctx.restore(); if (this.content) { ctx.fillStyle = 'white'; ctx.font = `bold ${this.radius * 0.8}px Poppins`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.content, this.x, this.y); } } onPop() { /*popSound.play();*/ gameState.score += 10; createPopEffect(this.x, this.y, this.glowColor); } }
+    class GiantBubble extends Bubble { constructor(x, y, r, c, s) { super(x, y, r, c, s, '3'); this.hits = 3; } onPop() { this.hits--; this.radius *= 0.8; this.content = this.hits.toString(); createPopEffect(this.x, this.y, this.glowColor, 5); if (this.hits <= 0) { /*specialSound.play();*/ gameState.score += 30; createPopEffect(this.x, this.y, this.glowColor, 30); return true; } /*popSound.play();*/ return false; } }
+    class RainbowBubble extends Bubble { constructor(x, y, r, s) { super(x, y, r, 'white', s, '🌈'); } draw() { const gradient = ctx.createLinearGradient(this.x-this.radius, this.y, this.x+this.radius, this.y); gradient.addColorStop(0, '#FF00FF'); gradient.addColorStop(0.2, '#00FFFF'); gradient.addColorStop(0.4, '#00FF00'); gradient.addColorStop(0.6, '#FFFF00'); gradient.addColorStop(1, '#FF00FF'); this.color = gradient; this.glowColor = '#FF00FF'; super.draw(); } onPop() { /*specialSound.play();*/ gameObjects = gameObjects.filter(obj => { if (obj instanceof Bubble && obj !== this) { gameState.score += 10; createPopEffect(obj.x, obj.y, obj.glowColor); return false; } return true; }); gameState.score += 50; createPopEffect(this.x, this.y, '#FFFFFF', 50); } }
+    class StarBubble extends Bubble { constructor(x, y, r, s) { super(x, y, r, 'rgba(255, 255, 0, 0.7)', s, '⭐'); this.glowColor = '#FFFF00'; } onPop() { /*specialSound.play();*/ if (collectedStickers.length < allStickers.length) { collectedStickers.push(allStickers[collectedStickers.length]); } gameState.score += 25; createPopEffect(this.x, this.y, this.glowColor, 40); } }
+    class Fish { constructor() { this.size = Math.random() * 25 + 25; this.speed = Math.random() * 1.5 + 0.8; this.y = Math.random() * canvas.height; this.x = Math.random() < 0.5 ? -this.size * 2 : canvas.width + this.size * 2; this.direction = Math.random() < 0.5 ? 1 : -1; this.color = neonColors[colorNames[Math.floor(Math.random() * colorNames.length)]]; this.glowColor = this.color.replace('rgba', 'rgb').replace(/, ?0.7\)/, ')'); } update() { this.x += this.speed * this.direction; this.draw(); return (this.direction === 1 && this.x - this.size > canvas.width + this.size) || (this.direction === -1 && this.x + this.size < -this.size); } draw() { ctx.save(); ctx.translate(this.x, this.y); ctx.scale(this.direction, 1); ctx.shadowColor = this.glowColor; ctx.shadowBlur = 10; ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, this.size, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(this.size, 0); ctx.lineTo(this.size + this.size * 0.8, -this.size * 0.6); ctx.lineTo(this.size + this.size * 0.8, this.size * 0.6); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(this.size * 0.4, -this.size * 0.2, this.size * 0.15, 0, Math.PI * 2); ctx.fillStyle = 'white'; ctx.fill(); ctx.restore(); } }
+
+    // --- GAME LOGIC & SPAWNING ---
+    let creatureSpawnTimer = 0;
+    function spawnController() { if (!gameState.isRunning) return; spawnBubble(); creatureSpawnTimer++; if (creatureSpawnTimer > 10) { creatureSpawnTimer = 0; spawnCreature(); } }
+    function spawnCreature() { if (Math.random() < 0.6) backgroundCreatures.push(new Fish()); }
+    function spawnBubble() { 
+        const r = Math.random(), 
+        x = Math.random()*(canvas.width*.9)+(canvas.width*.05), 
+        y = canvas.height + 60, 
+        rad = Math.random() * 20 + 35,
+        spd = Math.random() * 3.5 + 1.5, 
+        cN = colorNames[Math.floor(Math.random()*colorNames.length)], 
+        col = neonColors[cN];
+           if (r < 0.80) { 
+             let con=null; 
+             if(gameState.gameMode==='abcHunt') con=alphabet[Math.floor(Math.random()*alphabet.length)]; 
+             else if(Math.random()<.3) con=funnyFaces[Math.floor(Math.random()*funnyFaces.length)]; 
+             gameObjects.push(new Bubble(x, y, rad, col, spd, con)); 
+        } 
+        else if (r < 0.88)
+          {
+               gameObjects.push(new GiantBubble(x, y, rad * 1.5, col, spd * 0.8));
+           } else if (r < 0.94) 
+           { 
+             gameObjects.push(new RainbowBubble(x, y, rad, spd)); 
+        } 
+        else {
+               gameObjects.push(new StarBubble(x, y, rad, spd * 1.2)); 
+            } 
+        }
+
+    // --- EVENT HANDLING ---
+    function handleInteraction(event) {
+        event.preventDefault();
+        const clientX = event.type === 'touchstart' ? event.touches[0].clientX : event.clientX; const clientY = event.type === 'touchstart' ? event.touches[0].clientY : event.clientY;
+        for (let i = gameObjects.length - 1; i >= 0; i--) { const obj = gameObjects[i]; if(!obj.radius) continue; const distance = Math.sqrt((clientX - obj.x) ** 2 + (clientY - obj.y) ** 2); if (distance < obj.radius) { if (obj.onPop) { let isPopped = true; if (gameState.gameMode === 'colorHunt') { if (!(obj instanceof Bubble && obj.color === neonColors[gameState.huntTarget])) continue; } if (gameState.gameMode === 'abcHunt' && obj.content !== gameState.huntTarget) continue; if (obj.onPop() === false) isPopped = false; if (isPopped) gameObjects.splice(i, 1); } break; } }
+    }
+
+    // --- UI & DRAWING ---
+    function drawUI() { ctx.save(); ctx.shadowColor = '#00FFFF'; ctx.shadowBlur = 10; ctx.fillStyle = 'rgba(10, 25, 40, 0.8)'; ctx.roundRect(10, 10, 220, 50, 15); ctx.fill(); ctx.fillStyle = '#00FFFF'; ctx.font = 'bold 30px Poppins'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(`Score: ${gameState.score}`, 25, 35); ctx.restore(); if (collectedStickers.length > 0) { ctx.save(); ctx.shadowColor = '#FF00FF'; ctx.shadowBlur = 10; ctx.fillStyle = 'rgba(10, 25, 40, 0.8)'; ctx.roundRect(canvas.width - 210, 10, 200, 50, 15); ctx.fill(); ctx.fillStyle = '#FF00FF'; ctx.font = '20px Poppins'; ctx.fillText(collectedStickers.join(' '), canvas.width - 200, 35); ctx.restore(); } if (gameState.gameMode !== 'peaceful' && gameState.huntTarget) { ctx.save(); ctx.shadowColor = '#00FF00'; ctx.shadowBlur = 10; ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'; ctx.textAlign = 'center'; ctx.font = 'bold 40px Poppins'; const prompt = `Pop the ${gameState.huntTarget}!`; ctx.fillText(prompt, canvas.width / 2, 50); ctx.restore(); } }
+    if (!CanvasRenderingContext2D.prototype.roundRect) { CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) { this.beginPath(); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); return this; } }
+
+    // --- MAIN GAME LOOP ---
+    function animate() {
+        if (!gameState.isRunning) return;
+        animationFrameId = requestAnimationFrame(animate);
+
+        const backgroundGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        backgroundGradient.addColorStop(0, '#1e3c72'); backgroundGradient.addColorStop(1, '#2a5298');
+        ctx.fillStyle = backgroundGradient; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Darker brown ground
+        const groundGradient = ctx.createLinearGradient(0, canvas.height - 150, 0, canvas.height);
+        groundGradient.addColorStop(0, 'rgba(60, 40, 30, 0)');
+        groundGradient.addColorStop(0.3, 'rgba(40, 20, 10, 0.8)');
+        groundGradient.addColorStop(1, '#201008'); // Even darker brown
+        ctx.fillStyle = groundGradient;
+        ctx.fillRect(0, canvas.height - 150, canvas.width, 150);
+
+        // Draw shipwreck if loaded
+        if (assets.shipwreck.complete && assets.shipwreck.naturalWidth !== 0) {
+            const shipHeight = canvas.height * 0.4; // Ship occupies 40% of canvas height
+            const shipWidth = (assets.shipwreck.naturalWidth / assets.shipwreck.naturalHeight) * shipHeight;
+            const shipX = (canvas.width - shipWidth) / 2;
+            const shipY = canvas.height - shipHeight - 20; // Position above the ground a bit
+            ctx.drawImage(assets.shipwreck, shipX, shipY, shipWidth, shipHeight);
+        }
+
+        sceneryLayers.forEach(layer => { layer.forEach(el => { el.update(); el.draw(); }); });
+        
+        drawTorchLight();
+
+        backgroundCreatures.forEach((c, index) => { if (c.update()) backgroundCreatures.splice(index, 1); });
+        gameObjects.forEach((obj, index) => { if (obj.update()) gameObjects.splice(index, 1); });
+        particles.forEach((p, index) => { if (p.update()) particles.splice(index, 1); else p.draw(); });
+        
+        drawUI();
+    }
+
+    // --- GAME MANAGEMENT ---
+    let spawnInterval;
+    function startGame(mode) {
+        document.getElementById('startMenu').style.display = 'none';
+        menuCanvas.style.display = 'none';
+        if (menuAnimationId) cancelAnimationFrame(menuAnimationId);
+
+        canvas.style.display = 'block';
+
+        if(spawnInterval) clearInterval(spawnInterval);
+        if(animationFrameId) cancelAnimationFrame(animationFrameId);
+
+        gameState.score = 0; gameState.gameMode = mode; gameState.isRunning = true;
+        gameObjects = []; backgroundCreatures = []; particles = []; collectedStickers = [];
+        
+        // music.play();
+        if (mode === 'colorHunt') gameState.huntTarget = colorNames[Math.floor(Math.random() * colorNames.length)];
+        else if (mode === 'abcHunt') gameState.huntTarget = alphabet[Math.floor(Math.random() * alphabet.length)];
+        
+        spawnInterval = setInterval(spawnController, 1000);
+        animate();
+    }
+    
+    // --- EVENT LISTENERS & INITIALIZATION ---
+    canvas.addEventListener('mousedown', handleInteraction);
+    canvas.addEventListener('touchstart', handleInteraction);
+    window.addEventListener('resize', () => { 
+        canvas.width = window.innerWidth; 
+        canvas.height = window.innerHeight;
+        menuCanvas.width = window.innerWidth;
+        menuCanvas.height = window.innerHeight;
+        initializeScenery();
+    });
+
+    function initializeGame() {
+        // --- ADD YOUR SHIPWRECK IMAGE DATA HERE ---
+        // Example: assets.shipwreck.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgA...';
+        // Or if you have a local image file in the same directory: assets.shipwreck.src = 'shipwreck.png';
+        assets.shipwreck.src = ''; // <--- PASTE YOUR IMAGE DATA OR LOCAL PATH HERE
+
+        document.getElementById('startMenu').style.display = 'flex';
+        createMenuBubbles();
+        animateMenu();
+    }
+    
+    initializeScenery();
+    initializeGame();
+
+    </script>
+</body>
+</html>
